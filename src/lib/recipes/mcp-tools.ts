@@ -8,7 +8,7 @@ import { hasCurrentPermission } from '@/lib/api-caller';
 import { normalizeQty } from '@/lib/shopping/home';
 import { getItems } from '@/models/ShoppingCatalog';
 import { addLines } from '@/models/ShoppingHome';
-import { canRead, createRecipe, getRecipe, listFeed, listMineFull, setPhoto, updateRecipe } from '@/models/Recipe';
+import { canRead, createRecipe, deleteRecipe, getRecipe, listFeed, listMineFull, setPhoto, updateRecipe } from '@/models/Recipe';
 import type { ShoppingTool, ShoppingToolCaller } from '@/lib/shopping/mcp-tools';
 import { autoLink } from './autolink';
 import { filterRecipes } from './filter';
@@ -226,8 +226,18 @@ export const RECIPE_TOOLS: ShoppingTool[] = [
       requireAgent(caller);
       const req = await getImport(str(args, 'id'));
       if (!req || req.status !== 'working') throw new Error('Claim the request first (recipes_import_claim).');
+      if (!(await hasCurrentPermission(req.requester, 'recipes'))) {
+        await finishImport(req.id, { error: 'אין יותר גישה למתכונים' });
+        throw new Error('The requester no longer has the recipes permission; the request was marked failed.');
+      }
       const { saved, notes } = await saveFromArgs(req.requester, { ...args, source_url: args.source_url ?? req.url ?? undefined }, null);
-      await finishImport(req.id, { recipeId: saved.id });
+      // A run whose claim went stale and was retaken can get here too: the first
+      // to finish wins, and the loser's copy is removed so the requester gets one.
+      if (!(await finishImport(req.id, { recipeId: saved.id }))) {
+        const dup = await deleteRecipe(req.requester, saved.id);
+        if (dup?.photo) await dropBlob(dup.photo);
+        throw new Error('This request was already finished by another run; nothing was saved.');
+      }
       return `Saved "${saved.name}" for the requester — ${SITE}/recipes/${saved.id}\n${notes}`;
     },
   },

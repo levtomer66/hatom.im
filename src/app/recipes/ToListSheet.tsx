@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import type { MatchLine } from '@/lib/recipes/api-types';
 import type { Recipe } from '@/lib/recipes/types';
+import { weighedKg } from '@/lib/recipes/to-list';
 import Sheet from '../calories/Sheet';
 import { Thumb } from '../shopping/ui';
 import LinkPicker from './LinkPicker';
@@ -70,11 +71,10 @@ export default function ToListSheet({ recipe, servings, mine, onDone }: {
             if (!l.key) return;
             const key = l.key;
             const ing = recipe.ingredients.find((i) => i.id === picking.id);
-            const grams = (ing?.grams ?? 0) * (servings / recipe.servings);
             setLines((ls) => ls!.map((x) => (x.id === picking.id ? {
               ...x, ticked: true,
               product: { key, name: l.name, img: l.img, w: l.w },
-              qty: l.w ? Math.max(0.1, Math.ceil(grams / 100) / 10) : 1,
+              qty: l.w ? weighedKg(ing?.grams ?? null, servings / recipe.servings) : 1,
             } : x)));
             setPicks((p) => [...p.filter((x) => x.id !== picking.id), { id: picking.id, key }]);
             setPicking(null);

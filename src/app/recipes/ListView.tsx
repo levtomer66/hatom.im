@@ -27,7 +27,8 @@ export default function ListView() {
     const prev = home;
     setHome({ ...home, list: home.list.filter((l) => l.key !== key) });
     try {
-      setHome(await saveHome({ list: prev.list.filter((l) => l.key !== key), home: prev.id }));
+      const fresh = await loadHome();
+      setHome(await saveHome({ list: fresh.list.filter((l) => l.key !== key), home: fresh.id }));
       setError(null);
     } catch {
       setHome(prev);

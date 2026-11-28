@@ -40,8 +40,9 @@ export default function RecipeEditor({ recipe, can, onChanged, onDone, toast }: 
   const [linking, setLinking] = useState<Ingredient | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [focusStep, setFocusStep] = useState<number | null>(null);
-  /** Lines whose grams were set by hand (or by a link's amount): typing the text no longer re-estimates them. */
-  const gramsSet = useRef(new Set(recipe.ingredients.filter((i) => i.link).map((i) => i.id)));
+  /** Lines whose grams were set by hand (or by a link's amount): typing the text no longer re-estimates them.
+   *  An import's auto-link (`auto`) set nothing by hand, so those lines keep re-estimating. */
+  const gramsSet = useRef(new Set(recipe.ingredients.filter((i) => i.link && !i.auto).map((i) => i.id)));
   const rowRefs = useRef(new Map<string, HTMLInputElement>());
   const stepRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
 
