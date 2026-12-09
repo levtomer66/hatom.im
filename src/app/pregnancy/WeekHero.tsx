@@ -37,11 +37,10 @@ function SizeComparison({ size, onOpen }: { size: Size; onOpen: () => void }) {
         setFrame({ index, length });
         let delay = deleting ? 45 : 85;
         if (length === names[index].length) {
-          if (index === names.length - 1) return;
           deleting = true;
           delay = 1800;
         } else if (deleting && length === 0) {
-          index++;
+          index = (index + 1) % names.length;
           deleting = false;
           delay = 180;
         }
