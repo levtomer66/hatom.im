@@ -5,9 +5,9 @@
 // go · due date, and the size line that opens the stage sheet (her scan for the
 // week first, then a freely licensed illustration with its credit).
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { heDate, TRIMESTER_NAMES, trimester, wdText, weekDay, PREGNANCY_DAYS } from '@/lib/pregnancy/dates';
-import { sizeFor, sizeText } from '@/lib/pregnancy/sizes';
+import { sizeFor, sizeText, type Size } from '@/lib/pregnancy/sizes';
 import { stageFor } from '@/lib/pregnancy/stages';
 import type { Pregnancy } from '@/lib/pregnancy/pregnancy';
 import Sheet from '../calories/Sheet';
@@ -15,6 +15,61 @@ import * as api from './api';
 
 const R = 58;
 const C = 2 * Math.PI * R;
+
+function SizeComparison({ size, onOpen }: { size: Size; onOpen: () => void }) {
+  const [frame, setFrame] = useState({ index: 0, length: size.fruit.length });
+  useEffect(() => {
+    if (!size.alternatives.length) return;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const names = [size.fruit, ...size.alternatives.map(([, , name]) => name)];
+    let timer: number;
+
+    function start() {
+      window.clearTimeout(timer);
+      if (motion.matches) {
+        setFrame({ index: 0, length: size.fruit.length });
+        return;
+      }
+      let index = 0;
+      let length = 0;
+      let deleting = false;
+      function tick() {
+        setFrame({ index, length });
+        let delay = deleting ? 45 : 85;
+        if (length === names[index].length) {
+          if (index === names.length - 1) return;
+          deleting = true;
+          delay = 1800;
+        } else if (deleting && length === 0) {
+          index++;
+          deleting = false;
+          delay = 180;
+        }
+        length += deleting ? -1 : 1;
+        timer = window.setTimeout(tick, delay);
+      }
+      tick();
+    }
+    start();
+    motion.addEventListener('change', start);
+    return () => {
+      window.clearTimeout(timer);
+      motion.removeEventListener('change', start);
+    };
+  }, [size]);
+
+  const [emoji, basis, name] = size.alternatives[frame.index - 1] ?? [size.emoji, '', size.fruit];
+  return (
+    <button type="button" className="pg-size" onClick={onOpen}
+      aria-label={`בגודל של ${size.fruit} · ${sizeText(size)} · לפרטי השבוע`}>
+      <span className="pg-size-emoji" aria-hidden>{emoji}</span>
+      <span dir="rtl">בגודל של… <b>{name.slice(0, frame.length)}</b>
+        <small>{sizeText(size)}{basis && ` · השוואה ${basis}`}</small>
+      </span>
+      <span className="pg-size-more" aria-hidden>‹</span>
+    </button>
+  );
+}
 
 export default function WeekHero({ p, day, onOpen }: { p: Pregnancy; day: number; onOpen: (week: number) => void }) {
   const { w, d } = weekDay(day);
@@ -40,11 +95,7 @@ export default function WeekHero({ p, day, onOpen }: { p: Pregnancy; day: number
         {TRIMESTER_NAMES[trimester(day)]} · {left === 1 ? 'עוד יום אחד' : left > 0 ? `עוד ${left} ימים` : left === 0 ? 'היום התאריך המשוער!' : `${-left} ימים אחרי התאריך`} · תאריך משוער {heDate(p.edd)}
       </p>
       {size ? (
-        <button type="button" className="pg-size" onClick={() => onOpen(w)}>
-          <span className="pg-size-emoji" aria-hidden>{size.emoji}</span>
-          <span>בגודל של <b>{size.fruit}</b><small>{sizeText(size)}</small></span>
-          <span className="pg-size-more" aria-hidden>‹</span>
-        </button>
+        <SizeComparison key={w} size={size} onOpen={() => onOpen(w)} />
       ) : null}
     </section>
   );
@@ -88,6 +139,11 @@ export function StageSheet({ p, week, onChange, onClose }: { p: Pregnancy; week:
         {size ? <p className="pg-stage-size"><span aria-hidden>{size.emoji}</span> בגודל של <b>{size.fruit}</b> · {sizeText(size)}</p> : <p />}
         <button type="button" className="sh-icon-btn" aria-label="שבוע הבא" disabled={shown >= 40} onClick={() => setShown(shown + 1)}>‹</button>
       </div>
+      {size && size.alternatives.length > 0 && (
+        <ul aria-label="עוד השוואות לגודל העובר" className="space-y-1">
+          {size.alternatives.map(([emoji, basis, name]) => <li key={name}>{emoji} {basis} של {name}</li>)}
+        </ul>
+      )}
       {scan ? (
         <figure className="pg-stage-fig">
           {/* A plain <img>: the Blob URL is public, and the optimizer adds nothing for one photo. */}
