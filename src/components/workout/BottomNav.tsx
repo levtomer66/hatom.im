@@ -7,6 +7,7 @@ import { useT, TranslationKey } from '@/lib/workout-i18n';
 
 const navItems: { href: string; labelKey: TranslationKey; icon: string }[] = [
   { href: '/workout',            labelKey: 'nav.workouts',  icon: '💪' },
+  { href: '/workout/body',       labelKey: 'nav.body',      icon: '🧍' },
   { href: '/workout/exercises',  labelKey: 'nav.exercises', icon: '📋' },
   { href: '/workout/feed',       labelKey: 'nav.feed',      icon: '🔥' },
   { href: '/workout/history',    labelKey: 'nav.history',   icon: '📊' },

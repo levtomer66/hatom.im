@@ -173,6 +173,16 @@ Identity = Gmail address. Two roles:
   emails to display names (Tom, Tomer, Amit); any other allowlisted email is
   a valid user whose name falls back via `getUserDisplayName()`. The old
   fixed IDs `tom`/`tomer`/`amit` no longer exist.
+- **My Body** (`/workout/body`): a three.js body map (`BodyMap3D.tsx`, loaded
+  only on that page) coloured by logged sets per muscle group this week
+  (Sun–Sat), target 11–20. Every exercise counts toward ONE of the 11 groups:
+  the table in `src/lib/workout-body.ts` (import-free, tested) maps every
+  built-in id; customs fall back to their first muscle category. A new
+  library exercise needs a line there (the test catches stale ids, not
+  missing ones). Data: `GET /api/workout/body?from&to`. "Generate" hands a
+  plan to `/workout` through sessionStorage (`BODY_PLAN_KEY`), which starts
+  it as a freestyle workout. Body type is a per-device toggle
+  (`workout:bodySex` in localStorage); the sample week is client-only.
 - **Freestyle workouts**: "Start Empty Workout" creates a workout named
   `FREESTYLE_WORKOUT_NAME` with `templateId: null` — that null IS the
   freestyle marker (template-started workouts always carry a templateId).

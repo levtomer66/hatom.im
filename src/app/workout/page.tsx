@@ -62,6 +62,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { buildSupersetGroups, supersetLabel } from '@/lib/superset';
 import { hasPermission } from '@/lib/permissions';
 import { GainTileLoader } from '../pregnancy/GainTile';
+import { BODY_PLAN_KEY } from '@/lib/workout-body';
 
 export default function WorkoutsPage() {
   const router = useRouter();
@@ -426,6 +427,40 @@ export default function WorkoutsPage() {
       console.error('Error starting workout:', error);
     }
   };
+
+  // A catch-up plan handed over from the My Body tab (sessionStorage, see
+  // BODY_PLAN_KEY): once the bootstrap has landed, start it like a
+  // template with no id, so it is saved as a freestyle workout. An
+  // in-progress workout wins; the plan is dropped with a note.
+  useEffect(() => {
+    if (!initialLoadDone || !currentUser) return;
+    let raw: string | null = null;
+    try {
+      raw = sessionStorage.getItem(BODY_PLAN_KEY);
+      if (raw) sessionStorage.removeItem(BODY_PLAN_KEY);
+    } catch { /* storage blocked */ }
+    if (!raw) return;
+    if (activeWorkout) {
+      alert(t('body.plan_busy'));
+      return;
+    }
+    try {
+      const plan = JSON.parse(raw) as { name: string; exercises: { exerciseId: string; numSets: number }[] };
+      const now = new Date().toISOString();
+      void startWorkoutFromTemplate({
+        id: '',
+        userId: currentUser.id,
+        name: plan.name,
+        exercises: plan.exercises.map((e) => ({ exerciseId: e.exerciseId, numSets: e.numSets, notes: '' })),
+        createdAt: now,
+        updatedAt: now,
+      });
+    } catch (error) {
+      console.error('Bad My Body plan:', error);
+    }
+    // Runs once, when the first load completes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialLoadDone]);
 
   // Start a FREESTYLE workout — no template, no exercises; the user picks
   // exercises as they go. The picker opens straight away so the first
