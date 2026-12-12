@@ -3,6 +3,7 @@ import { requireSignedIn } from '@/lib/auth-helpers';
 import {
   getUserSettings,
   setBodyweight,
+  setBodySex,
   setExerciseLoadPref,
 } from '@/models/WorkoutUserSettings';
 import { DEFAULT_BAR_WEIGHT_KG } from '@/lib/workout-load';
@@ -30,6 +31,7 @@ export async function GET() {
 // PATCH /api/workout/settings
 //   { bodyweightKg: number | null }                        → set global bodyweight
 //   { exerciseId, pref: ExerciseLoadPref | null }          → set/clear a gear override
+//   { bodySex: 'male' | 'female' | null }                  → the My Body figure
 // Returns the updated settings.
 export async function PATCH(request: NextRequest) {
   const gate = await requireSignedIn();
@@ -45,6 +47,15 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: 'Invalid bodyweightKg' }, { status: 400 });
       }
       const settings = await setBodyweight(userId, bw);
+      return NextResponse.json(settings);
+    }
+
+    if (body && 'bodySex' in body) {
+      const sex = body.bodySex;
+      if (sex !== null && sex !== 'male' && sex !== 'female') {
+        return NextResponse.json({ error: 'Invalid bodySex' }, { status: 400 });
+      }
+      const settings = await setBodySex(userId, sex);
       return NextResponse.json(settings);
     }
 

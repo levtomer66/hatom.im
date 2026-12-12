@@ -176,10 +176,14 @@ export interface ExerciseLoadPref {
 // Per-user workout settings (server-persisted, keyed by session email).
 // `bodyweightKg` is the current global bodyweight (feature 1); `exerciseLoad`
 // holds the per-exercise gear overrides (feature 2). Both default to
-// today's behaviour when absent.
+// today's behaviour when absent. `bodySex` picks the My Body figure
+// (null = not chosen yet; the page shows the male one).
+export type BodySex = 'male' | 'female';
+
 export interface WorkoutUserSettings {
   bodyweightKg: number | null;
   exerciseLoad: Record<string, ExerciseLoadPref>;
+  bodySex: BodySex | null;
 }
 
 // One rung on a calisthenics progression ladder (tuck → advanced tuck →

@@ -404,6 +404,10 @@
   font-size: 13px;
   color: var(--workout-text-secondary);
 }
+/* Two pills, like WeightUnitToggle / LanguageToggle. */
+.profile-menu-pills { display: inline-flex; gap: 4px; padding: 2px; background: var(--workout-bg-card); border: 1px solid var(--workout-border); border-radius: 999px; }
+.profile-menu-pills button { padding: 3px 9px; font-size: 12px; line-height: 1; font-weight: 700; border: 0; border-radius: 999px; background: transparent; color: var(--workout-text-secondary); cursor: pointer; }
+.profile-menu-pills button.active { background: var(--workout-blue-strong); color: #fff; }
 .profile-menu-bw {
   display: flex;
   align-items: center;
@@ -2787,14 +2791,13 @@ body[data-rest-active] .feed-top {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
 }
 .body-icon-btn:disabled { opacity: 0.35; cursor: default; }
-.body-sex { display: inline-flex; background: var(--workout-bg-card); border: 1px solid var(--workout-border); border-radius: 999px; padding: 3px; }
-.body-sex button {
-  border: 0; background: transparent; color: var(--workout-text-secondary); padding: 8px 14px;
-  border-radius: 999px; font-size: 14px; cursor: pointer; min-height: 36px;
-}
-.body-sex button.active { background: var(--workout-green); color: #04140a; font-weight: 600; }
-.body-summary { margin: 0; font-size: 15px; font-weight: 600; display: flex; flex-direction: column; gap: 2px; }
-.body-summary span { font-size: 12px; font-weight: 400; color: var(--workout-text-secondary); }
+.body-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.body-stat { background: var(--workout-bg-card); border: 1px solid var(--workout-border); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.body-stat strong { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.body-stat strong small { font-size: 14px; font-weight: 600; color: var(--workout-text-secondary); }
+.body-stat span { font-size: 12px; color: var(--workout-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.body-overview-hint { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--workout-text-muted); }
+
 .body-note {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   background: var(--workout-gold-dim); border: 1px solid rgba(251,191,36,0.4); color: var(--workout-text);
@@ -2811,6 +2814,7 @@ body[data-rest-active] .feed-top {
 .body-figure { position: relative; height: 100%; max-width: 100%; transition: transform 0.14s ease-in; }
 .body-figure.is-turning { transform: scaleX(0.06); }
 .body-map-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.body-map-placeholder { position: absolute; inset: 0; background-repeat: no-repeat; filter: grayscale(1) brightness(0.55); }
 .body-map-error { position: absolute; inset: auto 16px 16px; text-align: center; }
 .body-chip {
   position: absolute; transform: translate(-50%, -50%); min-width: 30px; height: 24px; padding: 0 7px; border-radius: 999px;
@@ -2834,15 +2838,21 @@ body[data-rest-active] .feed-top {
 .body-generate span { font-size: 13px; opacity: 0.85; }
 .body-generate:disabled { background: var(--workout-bg-card); color: var(--workout-text-secondary); cursor: default; border: 1px solid var(--workout-border); }
 
-.body-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.body-list button {
-  width: 100%; display: grid; grid-template-columns: 96px minmax(0, 1fr) 32px; align-items: center; gap: 10px;
-  background: var(--workout-bg-card); border: 1px solid var(--workout-border); color: var(--workout-text);
-  border-radius: 12px; padding: 12px; cursor: pointer; text-align: start; font-size: 14px;
+/* Muscle groups as tappable cubes: 2 a row on a phone, more when there's room. */
+.body-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 560px) { .body-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 820px) { .body-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.body-cube {
+  width: 100%; min-height: 104px; display: flex; flex-direction: column; align-items: stretch; gap: 4px; text-align: start;
+  background: var(--workout-bg-card); color: var(--workout-text); border: 1px solid var(--workout-border);
+  border-top: 4px solid var(--st); border-radius: 14px; padding: 10px 12px 12px; cursor: pointer;
 }
-.body-list button:hover { background: var(--workout-bg-card-hover); }
-.body-row-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.body-row-n { font-weight: 700; text-align: end; font-variant-numeric: tabular-nums; }
+.body-cube:hover { background: var(--workout-bg-card-hover); }
+.body-cube:active { transform: scale(0.98); }
+.body-cube-name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.body-cube-n { font-size: 26px; font-weight: 800; line-height: 1; color: var(--st); font-variant-numeric: tabular-nums; }
+.body-cube-n small { font-size: 12px; font-weight: 600; margin-inline-start: 4px; color: var(--workout-text-secondary); }
+.body-cube-status { font-size: 12px; color: var(--workout-text-secondary); margin-bottom: 4px; }
 .body-row-bar, .body-sheet-bar { position: relative; height: 10px; background: #262626; border-radius: 999px; overflow: visible; }
 .body-band { position: absolute; top: -3px; bottom: -3px; background: rgba(34,197,94,0.16); border: 1px dashed rgba(34,197,94,0.55); border-radius: 4px; }
 .body-fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 999px; transition: width 0.3s; }

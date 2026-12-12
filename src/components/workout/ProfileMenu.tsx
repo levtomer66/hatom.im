@@ -23,7 +23,7 @@ export default function ProfileMenu() {
   const { data: session } = useSession();
   const { unit } = useWorkoutUnit();
   const { prefs, setDefaultRestSec, setSound } = useWorkoutTimer();
-  const { bodyweightKg, setBodyweight, ensureLoaded } = useWorkoutSettings();
+  const { bodyweightKg, setBodyweight, bodySex, setBodySex, ensureLoaded } = useWorkoutSettings();
   const t = useT();
 
   const [open, setOpen] = useState(false);
@@ -102,6 +102,21 @@ export default function ProfileMenu() {
                 className="profile-menu-bw-input"
               />
               <span className="profile-menu-bw-unit">{unit}</span>
+            </div>
+          </div>
+
+          <div className="profile-menu-row">
+            <label>{t('profile.body')}</label>
+            <div role="radiogroup" aria-label={t('profile.body')} className="profile-menu-pills">
+              {(['male', 'female'] as const).map((s) => {
+                const active = (bodySex ?? 'male') === s;
+                return (
+                  <button key={s} type="button" role="radio" aria-checked={active}
+                    className={active ? 'active' : ''} onClick={() => setBodySex(s)}>
+                    {t(s === 'male' ? 'body.male' : 'body.female')}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

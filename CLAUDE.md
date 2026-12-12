@@ -183,8 +183,11 @@ Identity = Gmail address. Two roles:
   library exercise needs a line there (the test catches stale ids, not
   missing ones). Data: `GET /api/workout/body?from&to`. "Generate" hands a
   plan to `/workout` through sessionStorage (`BODY_PLAN_KEY`), which starts
-  it as a freestyle workout. Body type is a per-device toggle
-  (`workout:bodySex` in localStorage); the sample week is client-only.
+  it as a freestyle workout. Body type is chosen in the profile menu and
+  stored in workout settings (`bodySex`), mirrored to `workout:bodySex` in
+  localStorage so the first paint draws the right figure. The diagram is
+  fetched and decoded once per page load (`preloadBodyMap()`, kicked off when
+  the page module loads). The sample week is client-only.
 - **Freestyle workouts**: "Start Empty Workout" creates a workout named
   `FREESTYLE_WORKOUT_NAME` with `templateId: null` — that null IS the
   freestyle marker (template-started workouts always carry a templateId).

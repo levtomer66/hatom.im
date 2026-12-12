@@ -1,17 +1,17 @@
 'use client';
 
-// My Body tab: a 3D body map coloured by how many sets each of the 11
+// My Body tab: a body map coloured by how many sets each of the 11
 // muscle groups got this week (target 11–20), a drill-down per group, and a
 // catch-up workout generator for the groups under target.
 // Counting, mapping and planning live in src/lib/workout-body.ts.
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useWorkoutUser } from '@/context/WorkoutUserContext';
 import { useWorkoutLanguage } from '@/context/WorkoutLanguageContext';
 import { useCustomExercises } from '@/context/WorkoutCustomExercisesContext';
+import { useWorkoutSettings } from '@/context/WorkoutSettingsContext';
 import { useT } from '@/lib/workout-i18n';
 import Header from '@/components/workout/Header';
 import BottomNav from '@/components/workout/BottomNav';
@@ -24,12 +24,11 @@ import {
   BODY_PLAN_KEY, muscleTargetFor, summarizeWeek, statusFor, planCatchUpWorkout, demoWeek,
   type BodyWorkout, type BodyStatus, type MuscleGroupId, type GeneratorCandidate, type GroupWeek,
 } from '@/lib/workout-body';
-import type { BodySex } from '@/components/workout/BodyMap';
+import BodyMap, { preloadBodyMap } from '@/components/workout/BodyMap';
 
-const BodyMap = dynamic(() => import('@/components/workout/BodyMap'), {
-  ssr: false,
-  loading: () => <div className="body-map"><div className="body-map-stage" /></div>,
-});
+// Start fetching and decoding the diagram as soon as this page's code runs,
+// in parallel with the sign-in check and the week's data.
+if (typeof window !== 'undefined') preloadBodyMap().catch(() => {});
 
 const STATUS_COLORS: Record<BodyStatus, string> = {
   none: '#8b93a1',
@@ -40,7 +39,6 @@ const STATUS_COLORS: Record<BodyStatus, string> = {
 };
 const STATUSES: BodyStatus[] = ['none', 'low', 'close', 'target', 'over'];
 
-const SEX_KEY = 'workout:bodySex';
 const BAR_MAX = 25;   // the bars' scale, in sets
 
 export default function BodyPage() {
@@ -49,8 +47,9 @@ export default function BodyPage() {
   const { language } = useWorkoutLanguage();
   const { currentUser, isLoading } = useWorkoutUser();
   const { customExercises, ensureLoaded } = useCustomExercises();
+  const { bodySex, ensureLoaded: ensureSettings } = useWorkoutSettings();
+  const sex = bodySex ?? 'male';
 
-  const [sex, setSex] = useState<BodySex>('male');
   const [weekStart, setWeekStart] = useState<Date | null>(null);
   const [workouts, setWorkouts] = useState<BodyWorkout[] | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -64,21 +63,11 @@ export default function BodyPage() {
     if (!isLoading && !currentUser) router.replace('/login?from=/workout/body');
   }, [isLoading, currentUser, router]);
 
-  // Local-only state: today's week (the viewer's local day) and the
-  // remembered body type.
-  useEffect(() => {
-    setWeekStart(startOfWeek(new Date()));
-    try {
-      const s = localStorage.getItem(SEX_KEY);
-      if (s === 'male' || s === 'female') setSex(s);
-    } catch { /* storage blocked: default */ }
-  }, []);
+  // Today's week is the viewer's local day, so it's set after mount. The
+  // body type comes from the profile menu (workout settings).
+  useEffect(() => { setWeekStart(startOfWeek(new Date())); }, []);
   useEffect(() => { ensureLoaded(); }, [ensureLoaded]);
-
-  const chooseSex = (s: BodySex) => {
-    setSex(s);
-    try { localStorage.setItem(SEX_KEY, s); } catch { /* ignore */ }
-  };
+  useEffect(() => { ensureSettings(); }, [ensureSettings]);
 
   const weekKey = weekStart ? toYmd(weekStart) : null;
   useEffect(() => {
@@ -113,6 +102,7 @@ export default function BodyPage() {
   const week = useMemo(() => summarizeWeek(shown, lookup), [shown, lookup]);
   const totalSets = MUSCLE_GROUPS.reduce((n, g) => n + week[g.id].sets, 0);
   const inRange = MUSCLE_GROUPS.filter((g) => statusFor(week[g.id].sets) === 'target').length;
+  const trained = MUSCLE_GROUPS.filter((g) => week[g.id].sets > 0).length;
   const under = MUSCLE_GROUPS.filter((g) => week[g.id].sets < TARGET_MIN);
 
   const colors = useMemo(() => {
@@ -188,18 +178,23 @@ export default function BodyPage() {
             <button type="button" className="body-icon-btn" aria-label={t('body.next_week')} disabled={isThisWeek}
               onClick={() => weekStart && setWeekStart(addDays(weekStart, 7))}>›</button>
           </div>
-          <div className="body-sex" role="group">
-            {(['male', 'female'] as BodySex[]).map((s) => (
-              <button key={s} type="button" className={sex === s ? 'active' : ''} aria-pressed={sex === s}
-                onClick={() => chooseSex(s)}>{t(s === 'male' ? 'body.male' : 'body.female')}</button>
-            ))}
-          </div>
         </div>
 
-        <p className="body-summary">
-          {t('body.summary').replace('{n}', String(inRange)).replace('{sets}', String(totalSets))}
-          <span>{t('body.target_hint')}</span>
-        </p>
+        <section className="body-overview" aria-label={t('body.overview')}>
+          <div className="body-stat">
+            <strong>{totalSets}</strong>
+            <span>{t('body.stat_sets')}</span>
+          </div>
+          <div className="body-stat">
+            <strong>{trained}<small>/{MUSCLE_GROUPS.length}</small></strong>
+            <span>{t('body.stat_trained')}</span>
+          </div>
+          <div className="body-stat">
+            <strong style={{ color: inRange ? STATUS_COLORS.target : undefined }}>{inRange}<small>/{MUSCLE_GROUPS.length}</small></strong>
+            <span>{t('body.stat_in_range')}</span>
+          </div>
+          <p className="body-overview-hint">{t('body.target_hint')}</p>
+        </section>
 
         {(sample || (workouts && totalSets === 0)) && (
           <div className="body-note">
@@ -235,19 +230,21 @@ export default function BodyPage() {
           {under.length > 0 && <span>{t('body.generate_sub').replace('{n}', String(under.length))}</span>}
         </button>
 
-        <ul className="body-list">
+        <ul className="body-grid">
           {MUSCLE_GROUPS.map((g) => {
             const n = week[g.id].sets;
             const st = statusFor(n);
             return (
               <li key={g.id}>
-                <button type="button" onClick={() => setOpenGroup(g.id)}>
-                  <span className="body-row-name">{g.name[language]}</span>
+                <button type="button" className="body-cube" style={{ '--st': STATUS_COLORS[st] } as React.CSSProperties}
+                  onClick={() => setOpenGroup(g.id)} aria-label={`${g.name[language]}: ${t('body.sets_n').replace('{n}', String(n))}`}>
+                  <span className="body-cube-name">{g.name[language]}</span>
+                  <span className="body-cube-n">{n}<small>{t('body.sets_short')}</small></span>
+                  <span className="body-cube-status">{t(`body.status.${st}`)}</span>
                   <span className="body-row-bar">
                     <span className="body-band" style={{ insetInlineStart: `${(TARGET_MIN / BAR_MAX) * 100}%`, width: `${((TARGET_MAX - TARGET_MIN + 1) / BAR_MAX) * 100}%` }} />
                     <span className="body-fill" style={{ width: `${Math.min(n, BAR_MAX) / BAR_MAX * 100}%`, background: STATUS_COLORS[st] }} />
                   </span>
-                  <span className="body-row-n" style={{ color: STATUS_COLORS[st] }}>{n}</span>
                 </button>
               </li>
             );

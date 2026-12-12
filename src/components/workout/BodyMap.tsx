@@ -14,8 +14,9 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MUSCLE_GROUPS, type MuscleGroupId } from '@/lib/workout-body';
+import type { BodySex } from '@/types/workout';
 
-export type BodySex = 'male' | 'female';
+export type { BodySex };
 type ViewKind = 'front' | 'side' | 'back';
 
 interface Props {
@@ -85,28 +86,46 @@ function hexRgb(hex: string): [number, number, number] {
 
 const luma = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
 
+// The two images are fetched and decoded once per page load and kept here,
+// so a remount (switching tabs, a refresh of the week) paints at once. The
+// page calls preloadBodyMap() when its module loads, before the user and the
+// week's data are in.
+const SHEET_W = 1536;
+const SHEET_H = 875;
+let sheetPromise: Promise<Sheet> | null = null;
+let sheetReady: Sheet | null = null;
+
+export function preloadBodyMap(): Promise<Sheet> {
+  if (!sheetPromise) {
+    sheetPromise = Promise.all([loadImage(SRC), loadImage(LABELS)]).then(([photo, lab]) => {
+      const p = pixels(photo);
+      const l = pixels(lab);
+      const labels = new Uint8Array(l.width * l.height);
+      for (let i = 0; i < labels.length; i++) labels[i] = Math.round(l.data[i * 4] / 16);
+      sheetReady = { w: p.width, h: p.height, photo: p.data, labels };
+      return sheetReady;
+    });
+    sheetPromise.catch(() => { sheetPromise = null; });
+  }
+  return sheetPromise;
+}
+
 export default function BodyMap(props: Props) {
   const { sex, colors, counts, labels, selected, onSelect, frontLabel, sideLabel, backLabel, hint } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(() => sheetReady);
   const [failed, setFailed] = useState(false);
   const [step, setStep] = useState(0);        // index into TURN
   const [turning, setTurning] = useState(false);
 
   useEffect(() => {
+    if (sheet) return;
     let cancelled = false;
-    Promise.all([loadImage(SRC), loadImage(LABELS)])
-      .then(([photo, lab]) => {
-        if (cancelled) return;
-        const p = pixels(photo);
-        const l = pixels(lab);
-        const labels = new Uint8Array(l.width * l.height);
-        for (let i = 0; i < labels.length; i++) labels[i] = Math.round(l.data[i * 4] / 16);
-        setSheet({ w: p.width, h: p.height, photo: p.data, labels });
-      })
+    preloadBodyMap()
+      .then((s) => { if (!cancelled) setSheet(s); })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
-  }, []);
+  }, [sheet]);
 
   const { view, mirror } = TURN[step];
   const rect = VIEWS[sex][view];
@@ -236,14 +255,28 @@ export default function BodyMap(props: Props) {
         onPointerCancel={() => { drag.current = null; }}
       >
         {failed && <p className="body-muted body-map-error">{hint}</p>}
-        <div className={`body-figure${turning ? ' is-turning' : ''}`} style={{ aspectRatio: `${rect.w} / ${sheet?.h ?? 875}` }}>
-          <canvas ref={canvasRef} className="body-map-canvas" aria-label={hint} />
+        <div className={`body-figure${turning ? ' is-turning' : ''}`} style={{ aspectRatio: `${rect.w} / ${sheet?.h ?? SHEET_H}` }}>
+          {!sheet && (
+            // Until the label map is decoded: the diagram itself, greyed out,
+            // so the figure never blinks out on a refresh.
+            <div
+              className="body-map-placeholder"
+              aria-hidden
+              style={{
+                backgroundImage: `url(${SRC})`,
+                backgroundSize: `${(SHEET_W / rect.w) * 100}% 100%`,
+                backgroundPositionX: `${(rect.x / (SHEET_W - rect.w)) * 100}%`,
+                transform: mirror ? 'scaleX(-1)' : undefined,
+              }}
+            />
+          )}
+          <canvas ref={canvasRef} className="body-map-canvas" aria-label={hint} style={sheet ? undefined : { visibility: 'hidden' }} />
           {stats?.anchors.map((a) => (
             <button
               key={a.id}
               type="button"
               className={`body-chip${selected === a.id ? ' is-selected' : ''}`}
-              style={{ left: `${(a.x / rect.w) * 100}%`, top: `${(a.y / (sheet?.h ?? 875)) * 100}%`, borderColor: colors[a.id] }}
+              style={{ left: `${(a.x / rect.w) * 100}%`, top: `${(a.y / (sheet?.h ?? SHEET_H)) * 100}%`, borderColor: colors[a.id] }}
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
               onClick={() => onSelect(a.id)}

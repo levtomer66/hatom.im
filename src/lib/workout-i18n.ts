@@ -21,7 +21,10 @@ const DICT = {
   'body.next_week':      { en: 'Next week',                       he: 'השבוע הבא' },
   'body.male':           { en: 'Male',                            he: 'גבר' },
   'body.female':         { en: 'Female',                          he: 'אישה' },
-  'body.summary':        { en: '{n} of 11 muscle groups in range · {sets} sets', he: '{n} מתוך 11 קבוצות שריר בטווח · {sets} סטים' },
+  'body.overview':       { en: 'This week at a glance',           he: 'השבוע במבט אחד' },
+  'body.stat_sets':      { en: 'Logged sets',                     he: 'סטים שנרשמו' },
+  'body.stat_trained':   { en: 'Groups trained',                  he: 'קבוצות שאומנו' },
+  'body.stat_in_range':  { en: 'In target range',                 he: 'בטווח היעד' },
   'body.target_hint':    { en: 'Aim for 11–20 sets per muscle group each week', he: 'היעד: 11–20 סטים לכל קבוצת שריר בשבוע' },
   'body.front':          { en: 'Front',                           he: 'מלפנים' },
   'body.side':           { en: 'Side',                            he: 'מהצד' },
@@ -97,6 +100,7 @@ const DICT = {
   // Profile menu (bodyweight + prefs)
   'profile.menu_aria':   { en: 'Profile & settings',              he: 'פרופיל והגדרות' },
   'profile.bodyweight':  { en: 'Bodyweight',                      he: 'משקל גוף' },
+  'profile.body':        { en: 'Body type',                       he: 'מבנה גוף' },
   'profile.language':    { en: 'Language',                        he: 'שפה' },
   'profile.units':       { en: 'Units',                           he: 'יחידות' },
 
