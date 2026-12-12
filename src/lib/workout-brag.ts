@@ -604,3 +604,69 @@ export function bragLine(
     ?? renderBrag(fallbackBrag(totalVolumeKg, seedKey), language, exerciseName)
     ?? '';
 }
+
+// ---------------------------------------------------------------------------
+// Finish-screen hero: "You lifted 17,031 kg · that's like 2.1 T-Rexes"
+// ---------------------------------------------------------------------------
+//
+// The hero is the big picture on the completion screen. It uses a curated
+// subset of the catalog that has artwork (public/workout/heroes/<id>.webp;
+// prompts in docs/workout-finish-hero-prompts.md), spaced so every volume has
+// a candidate between ×1 and ×3. Several candidates per band, picked with a
+// seed, so the same weekly volume doesn't always show the same animal.
+// When the stored joke is itself a 'thing' joke about a hero object, the
+// hero follows it so the screen never names two different objects.
+export const HERO_THINGS: readonly string[] = [
+  'cat', 'bulldog', 'retriever', 'kangaroo', 'panda', 'lion', 'gorilla',
+  'grizzly', 'piano', 'horse', 'polar-bear', 'cow', 'great-white', 'giraffe',
+  'hippo', 'rhino', 'mammoth', 'orca', 'elephant', 't-rex', 'bus',
+  'fire-truck', 'humpback', 'tank', 'brachiosaurus', 'blue-whale', 'jet',
+];
+const HERO_SET = new Set(HERO_THINGS);
+
+export interface Hero {
+  thing: string;      // catalog id = image file name
+  emoji: string;      // shown until (or if) the artwork fails to load
+  count: number;      // one decimal, ≥ 1
+  kg: number;
+}
+
+const HERO_MAX = 3;
+
+export function heroFor(totalKg: number, seedKey: string, stored?: unknown): Hero | null {
+  if (!Number.isFinite(totalKg) || totalKg <= 0) return null;
+  const make = (id: string): Hero => {
+    const t = THING_BY_ID.get(id)!;
+    return { thing: id, emoji: t.emoji, count: Math.max(1, Math.round((totalKg / t.kg) * 10) / 10), kg: t.kg };
+  };
+  if (isPick(stored) && stored.f === 'thing' && stored.thing && HERO_SET.has(stored.thing)) {
+    return make(stored.thing);
+  }
+  const heroes = HERO_THINGS.map((id) => THING_BY_ID.get(id)!);
+  const fits = heroes.filter((t) => totalKg / t.kg >= 1 && totalKg / t.kg < HERO_MAX);
+  if (fits.length) {
+    const rand = seededRandom(`hero:${seedKey}`);
+    return make(fits[Math.floor(rand() * fits.length)].id);
+  }
+  // Lighter than the smallest hero: no comparison. Heavier than ×3 the
+  // biggest: the biggest, at whatever count.
+  if (totalKg < heroes[0].kg) return null;
+  return make(heroes[heroes.length - 1].id);
+}
+
+// Localized name for the hero line: "2.1 T-Rexes" / "2.1 טי-רקסים"; a count
+// of exactly 1 reads "1 T-Rex" / "טי-רקס" (no Hebrew numeral: אחד/אחת would
+// need the noun's gender).
+export function heroLabel(hero: Hero, language: BragLanguage): string {
+  const t = THING_BY_ID.get(hero.thing);
+  if (!t) return '';
+  const lang: BragLanguage = language === 'he' ? 'he' : 'en';
+  if (hero.count === 1) return lang === 'en' ? `1 ${t.en.one}` : t.he.one;
+  return `${hero.count.toLocaleString('en-US', { maximumFractionDigits: 1 })} ${t[lang].many}`;
+}
+
+// The stored joke repeats the hero ("that's 2 T-Rexes") when it is a 'thing'
+// joke the hero followed; the screen then skips it.
+export function bragDuplicatesHero(stored: unknown, hero: Hero | null): boolean {
+  return !!hero && isPick(stored) && stored.f === 'thing' && stored.thing === hero.thing;
+}

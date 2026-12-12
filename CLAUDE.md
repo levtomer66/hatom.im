@@ -225,6 +225,16 @@ Identity = Gmail address. Two roles:
   object), not text, so either language renders it. Sentences are referenced
   by index: append new ones, don't reorder or delete. Older workouts get a
   seeded fallback.
+- **XP and levels** (`src/lib/workout-xp.ts`, import-free): like the car, nothing
+  is stored. `GET /api/workout/xp` re-scores all the user's completed workouts
+  (50 per finished workout + 5/set up to 40 + 1 per 200 kg up to 100, and the
+  first workout of each week in a weekly streak gets 10 × weeks, max 100). Levels
+  take 250 XP ×1.12 each. Rebalance by changing the constants.
+- **Finish screen** (`src/components/workout/FinishScreen.tsx`): hero picture of
+  an object 1–3× today's volume (`heroFor` in workout-brag.ts, `HERO_THINGS`),
+  streak / XP / sets tiles, level card. Art goes in `public/workout/heroes/<id>.webp`
+  and `public/workout/ranks/<rank>.webp`; prompts in
+  `docs/workout-finish-hero-prompts.md`. A missing file falls back to the emoji.
 - **Feed sets**: a post's "Show sets" reads the workout live via
   `GET /api/workout/feed/[workoutId]`, refused (403) when the sharer unticked
   "Include logged sets" (`includeSets: false`; posts shared before the option

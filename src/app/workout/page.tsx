@@ -21,7 +21,6 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useWorkoutUser } from '@/context/WorkoutUserContext';
 import { useWorkoutLanguage } from '@/context/WorkoutLanguageContext';
-import { useWorkoutUnit } from '@/context/WorkoutUnitContext';
 import { useCustomExercises } from '@/context/WorkoutCustomExercisesContext';
 import { useWorkoutSettings } from '@/context/WorkoutSettingsContext';
 import { resolveLoadContext, isTrivialLoad } from '@/lib/workout-load';
@@ -31,7 +30,7 @@ import Header from '@/components/workout/Header';
 import BottomNav from '@/components/workout/BottomNav';
 import SortableExerciseCard from '@/components/workout/SortableExerciseCard';
 import ExercisePicker from '@/components/workout/ExercisePicker';
-import IncludeSetsToggle from '@/components/workout/IncludeSetsToggle';
+import FinishScreen from '@/components/workout/FinishScreen';
 import TemplateSelector from '@/components/workout/TemplateSelector';
 import TemplateEditor from '@/components/workout/TemplateEditor';
 import {
@@ -50,14 +49,10 @@ import {
 import { EXERCISE_LIBRARY, getExerciseById, resolveExerciseId } from '@/data/exercise-library';
 import { getProgression, getProgressionStep, stepIndex } from '@/lib/workout-progression';
 import { getLocalizedExercise, getLocalizedStepName } from '@/lib/exercise-translations';
-import { bragLine } from '@/lib/workout-brag';
-import { exerciseNameFor } from '@/lib/workout-brag-names';
 import { computeWorkoutStats } from '@/lib/workout-stats';
-import { formatVolume } from '@/lib/weight';
 import { useVolumeRecords } from '@/lib/useVolumeRecords';
 import VolumeRecordBar from '@/components/workout/VolumeRecordBar';
 import { isCreatedWorkout } from '@/lib/workout-offline';
-import { kgToMeters, formatMeters } from '@/lib/workout-car';
 import { v4 as uuidv4 } from 'uuid';
 import { buildSupersetGroups, supersetLabel } from '@/lib/superset';
 import { hasPermission } from '@/lib/permissions';
@@ -1085,11 +1080,10 @@ export default function WorkoutsPage() {
         />
       )}
 
-      {/* Completion summary — appears once after a successful Complete.
-          Shows what the user just achieved (sets logged, exercises done,
-          volume) so the irreversible action has tangible feedback. */}
+      {/* Finish screen — appears once after a successful Complete: the hero
+          weight comparison, streak, XP and level, then share / save. */}
       {completedSummary && (
-        <CompletionSummary
+        <FinishScreen
           workout={completedSummary}
           unlocks={completedUnlocks}
           // Freestyle (template-less) workouts with content can be kept as a template.
@@ -1099,241 +1093,5 @@ export default function WorkoutsPage() {
         />
       )}
     </main>
-  );
-}
-
-// Summary card shown after Complete — counts logged sets, completed
-// exercises, and total volume (kg). Kept inline because it's owned by
-// this page's life cycle and never reused elsewhere.
-function CompletionSummary({
-  workout,
-  unlocks = [],
-  canSaveAsTemplate = false,
-  onSaveAsTemplate,
-  onClose,
-}: {
-  workout: Workout;
-  unlocks?: { exerciseName: string; stepName: string }[];
-  // Freestyle workouts: offer to keep the session as a reusable template.
-  canSaveAsTemplate?: boolean;
-  onSaveAsTemplate?: (name: string) => Promise<boolean>;
-  onClose: () => void;
-}) {
-  const t = useT();
-  const { language } = useWorkoutLanguage();
-  const { unit } = useWorkoutUnit();
-  const [shareState, setShareState] = useState<'idle' | 'sharing' | 'shared'>('idle');
-  const [includeSets, setIncludeSets] = useState(true);
-  const [saveName, setSaveName] = useState('');
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  // Latched at mount: a successful save stamps templateId onto the summary
-  // workout, which flips `canSaveAsTemplate` false — without the latch the
-  // card would unmount before "Saved ✓" ever rendered.
-  const [showSave] = useState(canSaveAsTemplate);
-
-  const saveAsTemplate = async () => {
-    if (!onSaveAsTemplate || saveState === 'saving' || saveState === 'saved') return;
-    if (!saveName.trim()) return;
-    setSaveState('saving');
-    const ok = await onSaveAsTemplate(saveName);
-    setSaveState(ok ? 'saved' : 'error');
-  };
-
-  const shareToFeed = async () => {
-    if (shareState !== 'idle') return;
-    setShareState('sharing');
-    try {
-      const res = await fetch('/api/workout/feed', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ workoutId: workout.id, includeSets }),
-      });
-      // 409 = already shared → still a success from the user's point of view.
-      setShareState(res.ok || res.status === 409 ? 'shared' : 'idle');
-    } catch (error) {
-      console.error('Error sharing to feed:', error);
-      setShareState('idle');
-    }
-  };
-
-  const stats = useMemo(() => computeWorkoutStats(workout), [workout]);
-
-  const volumeDisplay = formatVolume(stats.totalVolumeKg, unit);
-
-  // The finish-workout joke the server picked on completion (seeded
-  // fallback when it couldn't, e.g. offline).
-  const brag = useMemo(
-    () => bragLine(workout.brag, stats.totalVolumeKg, workout.id, language, exerciseNameFor(language)),
-    [workout.brag, stats.totalVolumeKg, language, workout.id]
-  );
-
-  return (
-    <div className="workout-modal-overlay" onClick={onClose}>
-      <WorkoutConfetti />
-      <div
-        className="workout-modal"
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: 420 }}
-      >
-        <div className="workout-modal-header">
-          <h2 className="workout-modal-title">🎉 {t('workout.summary.title')}</h2>
-          <button className="workout-modal-close" onClick={onClose} aria-label={t('generic.close')}>
-            ✕
-          </button>
-        </div>
-        <div className="workout-modal-body" style={{ textAlign: 'center', padding: '8px 16px 24px' }}>
-          <div style={{ fontSize: '14px', color: 'var(--workout-text-secondary)', marginBottom: 24 }}>
-            {getLocalizedTemplateName(workout.workoutName, language)} ·{' '}
-            {formatDate(workout.date, language, { weekday: 'long', month: 'short', day: 'numeric' })}
-          </div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: 12,
-              marginBottom: 20,
-            }}
-          >
-            <SummaryStat label={t('workout.summary.sets')} value={String(stats.setsLogged)} />
-            <SummaryStat
-              label={t('workout.summary.exercises')}
-              value={`${stats.exercisesDone}/${workout.exercises.length}`}
-            />
-            <SummaryStat label={t('workout.summary.volume')} value={volumeDisplay} />
-          </div>
-          {unlocks.map((u, i) => (
-            <div key={i} className="workout-summary-unlock" role="status">
-              🔓 <strong>{u.stepName}</strong> {t('workout.summary.unlocked')}
-              <span className="workout-summary-unlock-ex"> · {u.exerciseName}</span>
-            </div>
-          ))}
-          <div className="workout-summary-brag" role="status">
-            {brag}
-          </div>
-          {showSave && onSaveAsTemplate && (
-            <div className="workout-summary-save">
-              <div className="workout-summary-save-title">{t('workout.summary.save_title')}</div>
-              <div className="workout-summary-save-hint">{t('workout.summary.save_hint')}</div>
-              <div className="workout-summary-save-row">
-                <input
-                  type="text"
-                  className="workout-input"
-                  placeholder={t('workout.summary.save_placeholder')}
-                  value={saveName}
-                  onChange={(e) => { setSaveName(e.target.value); if (saveState === 'error') setSaveState('idle'); }}
-                  onKeyDown={(e) => { if (e.key === 'Enter') saveAsTemplate(); }}
-                  maxLength={50}
-                  disabled={saveState === 'saving' || saveState === 'saved'}
-                  aria-label={t('template.name_label')}
-                />
-                <button
-                  type="button"
-                  className="workout-btn workout-btn-primary"
-                  onClick={saveAsTemplate}
-                  disabled={!saveName.trim() || saveState === 'saving' || saveState === 'saved'}
-                  style={{ padding: '10px 14px', fontSize: '14px', whiteSpace: 'nowrap', flexShrink: 0 }}
-                >
-                  {saveState === 'saving' ? t('workout.summary.save_saving') : t('workout.summary.save_button')}
-                </button>
-              </div>
-              {saveState === 'saved' && (
-                <div className="workout-summary-save-status ok" role="status">{t('workout.summary.save_saved')}</div>
-              )}
-              {saveState === 'error' && (
-                <div className="workout-summary-save-status err" role="alert">{t('workout.summary.save_error')}</div>
-              )}
-            </div>
-          )}
-          <button
-            className="workout-btn workout-btn-primary workout-btn-full"
-            onClick={onClose}
-          >
-            {t('workout.summary.cta')}
-          </button>
-          <button
-            className="workout-btn workout-btn-secondary workout-btn-full"
-            onClick={shareToFeed}
-            disabled={shareState !== 'idle'}
-            style={{ marginTop: 8 }}
-          >
-            {shareState === 'shared' ? t('feed.shared') : t('feed.share')}
-          </button>
-          {shareState !== 'shared' && (
-            <IncludeSetsToggle checked={includeSets} onChange={setIncludeSets} disabled={shareState !== 'idle'} />
-          )}
-          {/* How far this share pushed the feed's 1-ton car (1 000 kg = 1 m). */}
-          {shareState === 'shared' && stats.totalVolumeKg > 0 && (
-            <div className="workout-summary-car" role="status">
-              {t('car.pushed').replace('{m}', formatMeters(kgToMeters(stats.totalVolumeKg)))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// A lightweight, dependency-free confetti burst shown when the completion
-// summary opens. Pieces are generated once (stable across re-renders) and
-// the whole thing unmounts after the animation so it never lingers.
-function WorkoutConfetti() {
-  const pieces = useMemo(() => {
-    const colors = ['#ffd166', '#06d6a0', '#ef476f', '#118ab2', '#f78c6b', '#c792ea'];
-    return Array.from({ length: 44 }, (_, i) => ({
-      id: i,
-      left: Math.random() * 100,           // vw start
-      drift: (Math.random() - 0.5) * 160,  // px horizontal wander
-      delay: Math.random() * 0.5,          // s
-      duration: 2.6 + Math.random() * 1.6, // s
-      size: 7 + Math.random() * 7,         // px
-      rotate: Math.random() * 360,         // deg
-      color: colors[i % colors.length],
-      round: Math.random() > 0.5,
-    }));
-  }, []);
-
-  const [show, setShow] = useState(true);
-  useEffect(() => {
-    const timer = setTimeout(() => setShow(false), 4500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (!show) return null;
-
-  return (
-    <div className="workout-confetti" aria-hidden="true">
-      {pieces.map((p) => (
-        <span
-          key={p.id}
-          className="workout-confetti-piece"
-          style={{
-            left: `${p.left}vw`,
-            width: p.size,
-            height: p.size,
-            background: p.color,
-            borderRadius: p.round ? '50%' : '2px',
-            animationDelay: `${p.delay}s`,
-            animationDuration: `${p.duration}s`,
-            ['--drift' as string]: `${p.drift}px`,
-            ['--spin' as string]: `${p.rotate}deg`,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
-function SummaryStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div
-      style={{
-        padding: '12px 8px',
-        background: 'var(--workout-bg-secondary)',
-        borderRadius: 10,
-      }}
-    >
-      <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--workout-accent)' }}>{value}</div>
-      <div style={{ fontSize: 11, color: 'var(--workout-text-muted)', marginTop: 4 }}>{label}</div>
-    </div>
   );
 }
