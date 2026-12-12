@@ -327,7 +327,13 @@ function LevelCard({ now, before, leveledUp }: { now: LevelState; before: LevelS
         <div className="wf-bar" role="progressbar" aria-valuemin={0} aria-valuemax={now.levelSize} aria-valuenow={now.intoLevel}>
           <div className="wf-bar-fill" style={{ width: `${pct}%` }} />
         </div>
-        {leveledUp && <div className="wf-level-up-banner" role="status">🏆 {t('finish.level_up')}</div>}
+        {leveledUp && (
+          <div className="wf-level-up-banner" role="status">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="wf-level-up-img" src="/workout/heroes/level-up.webp" alt="" />
+            {t('finish.level_up')}
+          </div>
+        )}
       </div>
     </div>
   );

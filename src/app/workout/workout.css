@@ -3093,7 +3093,9 @@ body[data-rest-active] .feed-top {
 .wf-level-up { border-color: var(--rank); box-shadow: 0 0 0 1px var(--rank), 0 0 28px color-mix(in srgb, var(--rank) 35%, transparent); }
 
 .wf-badge { position: relative; width: 52px; height: 52px; flex-shrink: 0; display: grid; place-items: center; }
-.wf-badge img { width: 100%; height: 100%; object-fit: contain; }
+.wf-badge img { width: 100%; height: 100%; object-fit: contain; transform: scale(1.25); }
+/* The art is drawn on #0A0A0A; lighten drops that square into the card. */
+.wf-badge img { mix-blend-mode: lighten; }
 .wf-badge-hex {
   position: absolute;
   inset: 0;
@@ -3107,7 +3109,29 @@ body[data-rest-active] .feed-top {
   color: #111;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
 }
-.wf-badge img ~ .wf-badge-level { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+/* With the badge art, the number sits on a small pill under the emblem. */
+.wf-badge img ~ .wf-badge-level {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--rank);
+  color: #111;
+  text-shadow: none;
+}
+.wf-level-up-img {
+  width: 34px;
+  height: 34px;
+  margin-inline-end: 2px;
+  /* The banner animates (own stacking context), so blend can't reach the
+     card: fade the art's dark square out instead. */
+  -webkit-mask-image: radial-gradient(circle, #000 45%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 45%, transparent 70%);
+}
 
 .wf-level-body { flex: 1; min-width: 0; }
 .wf-level-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -3123,7 +3147,9 @@ body[data-rest-active] .feed-top {
   transition: width 1.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .wf-level-up-banner {
-  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.06em;
