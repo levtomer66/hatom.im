@@ -12,7 +12,7 @@
 // Turning: drag sideways or use the buttons. Front → side → back → the side
 // mirrored, with a quick squash so the swap reads as a turn.
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MUSCLE_GROUPS, type MuscleGroupId } from '@/lib/workout-body';
 import type { BodySex } from '@/types/workout';
 
@@ -23,6 +23,10 @@ interface Props {
   sex: BodySex;
   colors: Record<MuscleGroupId, string>;
   counts: Record<MuscleGroupId, number>;
+  // When given, each chip is a recovery ring (fills clockwise to 100 %, the
+  // % inside) instead of the set count; the set count stays in the colour.
+  rings?: Record<MuscleGroupId, { pct: number; color: string }> | null;
+  ringLabel?: string;
   labels: Record<MuscleGroupId, string>;
   selected: MuscleGroupId | null;
   onSelect: (g: MuscleGroupId) => void;
@@ -110,10 +114,30 @@ export function preloadBodyMap(): Promise<Sheet> {
   return sheetPromise;
 }
 
+// A chip as a ring: empty = just trained, full = fresh, the % inside.
+function RecoveryRing({ pct, color }: { pct: number; color: string }) {
+  const r = 15;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg viewBox="0 0 36 36" className="body-ring-chip" aria-hidden>
+      <circle cx="18" cy="18" r="17.5" fill="rgba(10,10,10,0.86)" />
+      <circle cx="18" cy="18" r={r} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="3.5" />
+      <circle cx="18" cy="18" r={r} fill="none" stroke={color} strokeWidth="3.5" strokeLinecap="round"
+        strokeDasharray={`${(c * Math.max(0, Math.min(100, pct))) / 100} ${c}`} transform="rotate(-90 18 18)" />
+      <text x="18" y="18" textAnchor="middle" dominantBaseline="central" fontSize={pct >= 100 ? 10 : 11} fontWeight="700" fill="#fff">
+        {pct}
+      </text>
+    </svg>
+  );
+}
+
 export default function BodyMap(props: Props) {
-  const { sex, colors, counts, labels, selected, onSelect, frontLabel, sideLabel, backLabel, hint } = props;
+  const { sex, colors, counts, rings, ringLabel, labels, selected, onSelect, frontLabel, sideLabel, backLabel, hint } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [sheet, setSheet] = useState<Sheet | null>(() => sheetReady);
+  // Starts null on the server and in the first client render (so hydration
+  // matches); an already-decoded sheet is picked up before the first paint.
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  useLayoutEffect(() => { if (sheetReady) setSheet(sheetReady); }, []);
   const [failed, setFailed] = useState(false);
   const [step, setStep] = useState(0);        // index into TURN
   const [turning, setTurning] = useState(false);
@@ -275,14 +299,20 @@ export default function BodyMap(props: Props) {
             <button
               key={a.id}
               type="button"
-              className={`body-chip${selected === a.id ? ' is-selected' : ''}`}
-              style={{ left: `${(a.x / rect.w) * 100}%`, top: `${(a.y / (sheet?.h ?? SHEET_H)) * 100}%`, borderColor: colors[a.id] }}
+              className={`body-chip${rings ? ' body-chip-ring' : ''}${selected === a.id ? ' is-selected' : ''}`}
+              style={{
+                left: `${(a.x / rect.w) * 100}%`,
+                top: `${(a.y / (sheet?.h ?? SHEET_H)) * 100}%`,
+                borderColor: rings ? undefined : colors[a.id],
+              }}
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
               onClick={() => onSelect(a.id)}
-              aria-label={`${labels[a.id]}: ${counts[a.id]}`}
+              aria-label={rings
+                ? `${labels[a.id]}: ${counts[a.id]} · ${ringLabel ?? ''} ${rings[a.id].pct}%`
+                : `${labels[a.id]}: ${counts[a.id]}`}
             >
-              {counts[a.id]}
+              {rings ? <RecoveryRing pct={rings[a.id].pct} color={rings[a.id].color} /> : counts[a.id]}
             </button>
           ))}
         </div>

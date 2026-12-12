@@ -10,6 +10,7 @@ import { requireSignedIn } from '@/lib/auth-helpers';
 // its sets' reps/seconds. One query on the userId_1_date_-1 index instead
 // of the list → per-id fan-out. Grouping into muscles happens on the client
 // (src/lib/workout-body.ts), where custom exercises' categories are known.
+// Also serves the recovery view's last few days (it may cross weeks).
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
     // string range catches both: '2026-12-12T…' sorts below '2026-12-13'.
     const docs = await WorkoutModel.find(
       { userId, date: { $gte: from, $lt: nextDay(to) } },
-      { workoutName: 1, date: 1, isCompleted: 1, 'exercises.exerciseId': 1, 'exercises.sets.reps': 1, 'exercises.sets.seconds': 1 },
+      { workoutName: 1, date: 1, isCompleted: 1, createdAt: 1, 'exercises.exerciseId': 1, 'exercises.sets.reps': 1, 'exercises.sets.seconds': 1 },
     ).sort({ date: 1 }).lean();
 
     return NextResponse.json(docs.map((w) => ({
@@ -45,6 +46,9 @@ export async function GET(request: NextRequest) {
       date: String(w.date),
       workoutName: w.workoutName,
       isCompleted: !!w.isCompleted,
+      // When the workout started (the doc is created on Start): the recovery
+      // clock in workout-recovery.ts counts from here, not from the finish.
+      startedAt: w.createdAt ? new Date(w.createdAt as string | Date).toISOString() : null,
       exercises: (w.exercises ?? []).map((e: { exerciseId: string; sets?: { reps?: number | null; seconds?: number | null }[] }) => ({
         exerciseId: e.exerciseId,
         sets: (e.sets ?? []).map((s) => ({ reps: s.reps ?? null, seconds: s.seconds ?? null })),

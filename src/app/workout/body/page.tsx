@@ -1,9 +1,11 @@
 'use client';
 
 // My Body tab: a body map coloured by how many sets each of the 11
-// muscle groups got this week (target 11–20), a drill-down per group, and a
-// catch-up workout generator for the groups under target.
-// Counting, mapping and planning live in src/lib/workout-body.ts.
+// muscle groups got this week (target 11–20), with a recovery ring on each
+// muscle (how rested it is now); a drill-down per group; and a catch-up workout
+// generator for the groups under target that leaves still-recovering ones out.
+// Counting, mapping and planning live in src/lib/workout-body.ts; recovery in
+// src/lib/workout-recovery.ts.
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -20,10 +22,14 @@ import { MERGED_AWAY } from '@/data/exercise-movements';
 import { getLocalizedExercise } from '@/lib/exercise-translations';
 import { startOfWeek, addDays, toYmd, parseLocalDate } from '@/lib/workout-weeks';
 import {
-  MUSCLE_GROUPS, TARGET_MIN, TARGET_MAX, SESSION_SIZES,
+  MUSCLE_GROUPS, MUSCLE_GROUP_IDS, READY_AT, TARGET_MIN, TARGET_MAX, SESSION_SIZES,
   BODY_PLAN_KEY, muscleTargetFor, summarizeWeek, statusFor, planCatchUpWorkout, demoWeek,
   type BodyWorkout, type BodyStatus, type MuscleGroupId, type GeneratorCandidate, type GroupWeek,
 } from '@/lib/workout-body';
+import {
+  RECOVERY_DAYS, computeRecovery, overallRecovery, ringColor, demoRecent,
+  type RecoveryWorkout, type GroupRecovery,
+} from '@/lib/workout-recovery';
 import BodyMap, { preloadBodyMap } from '@/components/workout/BodyMap';
 
 // Start fetching and decoding the diagram as soon as this page's code runs,
@@ -40,6 +46,19 @@ const STATUS_COLORS: Record<BodyStatus, string> = {
 const STATUSES: BodyStatus[] = ['none', 'low', 'close', 'target', 'over'];
 
 const BAR_MAX = 25;   // the bars' scale, in sets
+
+// A small progress ring, for the overall recovery tile.
+function Ring({ pct, color }: { pct: number; color: string }) {
+  const r = 9;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg className="body-ring" viewBox="0 0 24 24" aria-hidden>
+      <circle cx="12" cy="12" r={r} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="4" />
+      <circle cx="12" cy="12" r={r} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round"
+        strokeDasharray={`${(c * pct) / 100} ${c}`} transform="rotate(-90 12 12)" />
+    </svg>
+  );
+}
 
 export default function BodyPage() {
   const router = useRouter();
@@ -58,6 +77,8 @@ export default function BodyPage() {
   const [planOpen, setPlanOpen] = useState(false);
   const [budget, setBudget] = useState<number>(18);
   const [seed, setSeed] = useState(1);
+  const [recent, setRecent] = useState<RecoveryWorkout[] | null>(null);
+  const [now, setNow] = useState(0);
 
   useEffect(() => {
     if (!isLoading && !currentUser) router.replace('/login?from=/workout/body');
@@ -68,6 +89,25 @@ export default function BodyPage() {
   useEffect(() => { setWeekStart(startOfWeek(new Date())); }, []);
   useEffect(() => { ensureLoaded(); }, [ensureLoaded]);
   useEffect(() => { ensureSettings(); }, [ensureSettings]);
+
+  // Recovery is about now, not the week shown: the last RECOVERY_DAYS days
+  // up to today (crossing into last week if need be). The clock ticks every
+  // five minutes while the page is open.
+  useEffect(() => {
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 5 * 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  useEffect(() => {
+    if (!currentUser) return;
+    let cancelled = false;
+    const today = new Date();
+    fetch(`/api/workout/body?from=${toYmd(addDays(today, -RECOVERY_DAYS))}&to=${toYmd(today)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((data: RecoveryWorkout[]) => { if (!cancelled) setRecent(data); })
+      .catch(() => { if (!cancelled) setRecent([]); });
+    return () => { cancelled = true; };
+  }, [currentUser]);
 
   const weekKey = weekStart ? toYmd(weekStart) : null;
   useEffect(() => {
@@ -103,6 +143,25 @@ export default function BodyPage() {
   const totalSets = MUSCLE_GROUPS.reduce((n, g) => n + week[g.id].sets, 0);
   const inRange = MUSCLE_GROUPS.filter((g) => statusFor(week[g.id].sets) === 'target').length;
   const trained = MUSCLE_GROUPS.filter((g) => week[g.id].sets > 0).length;
+
+  const recovery = useMemo<Record<MuscleGroupId, GroupRecovery> | null>(() => {
+    if (!now) return null;
+    const ws = sample ? demoRecent(now) : recent;
+    return ws ? computeRecovery(ws, lookup, MUSCLE_GROUP_IDS, now) : null;
+  }, [sample, recent, now, lookup]);
+  const overall = recovery ? overallRecovery(recovery) : null;
+  const recoveryPct = useMemo(() => {
+    if (!recovery) return undefined;
+    const c = {} as Record<MuscleGroupId, number>;
+    for (const g of MUSCLE_GROUP_IDS) c[g] = recovery[g].pct;
+    return c;
+  }, [recovery]);
+  // Hours until a group reaches READY_AT % (the generator's bar), from its
+  // recovery % and hours to 100 %: recovery runs linearly to 100.
+  const readyIn = (r: GroupRecovery) =>
+    r.pct >= READY_AT || r.pct >= 100 ? 0 : Math.ceil((r.hoursLeft * (READY_AT - r.pct)) / (100 - r.pct));
+  const recLine = (r: GroupRecovery) =>
+    r.pct >= 100 ? t('body.rec_fresh') : t('body.rec_line').replace('{pct}', String(r.pct)).replace('{h}', String(r.hoursLeft));
   const under = MUSCLE_GROUPS.filter((g) => week[g.id].sets < TARGET_MIN);
 
   const colors = useMemo(() => {
@@ -115,6 +174,13 @@ export default function BodyPage() {
     for (const g of MUSCLE_GROUPS) c[g.id] = week[g.id].sets;
     return c;
   }, [week]);
+  // The chips on the muscles: each group's recovery as a ring.
+  const rings = useMemo(() => {
+    if (!recovery) return null;
+    const c = {} as Record<MuscleGroupId, { pct: number; color: string }>;
+    for (const g of MUSCLE_GROUP_IDS) c[g] = { pct: recovery[g].pct, color: ringColor(recovery[g].pct) };
+    return c;
+  }, [recovery]);
   const groupName = useCallback((id: MuscleGroupId) => MUSCLE_GROUPS.find((g) => g.id === id)!.name[language], [language]);
   const labels = useMemo(() => {
     const c = {} as Record<MuscleGroupId, string>;
@@ -136,8 +202,8 @@ export default function BodyPage() {
   }, []);
 
   const plan = useMemo(
-    () => planCatchUpWorkout(week, candidates, { budget, seed }),
-    [week, candidates, budget, seed],
+    () => planCatchUpWorkout(week, candidates, { budget, seed, recovery: recoveryPct }),
+    [week, candidates, budget, seed, recoveryPct],
   );
 
   const startPlan = () => {
@@ -193,6 +259,13 @@ export default function BodyPage() {
             <strong style={{ color: inRange ? STATUS_COLORS.target : undefined }}>{inRange}<small>/{MUSCLE_GROUPS.length}</small></strong>
             <span>{t('body.stat_in_range')}</span>
           </div>
+          <div className="body-stat body-stat-rec">
+            <strong>
+              {overall === null ? '—' : <>{overall}<small>%</small></>}
+              {overall !== null && <Ring pct={overall} color={ringColor(overall)} />}
+            </strong>
+            <span>{t('body.stat_recovered')}</span>
+          </div>
           <p className="body-overview-hint">{t('body.target_hint')}</p>
         </section>
 
@@ -209,6 +282,8 @@ export default function BodyPage() {
           sex={sex}
           colors={colors}
           counts={counts}
+          rings={rings}
+          ringLabel={t('body.rec_title')}
           labels={labels}
           selected={openGroup}
           onSelect={setOpenGroup}
@@ -219,16 +294,40 @@ export default function BodyPage() {
         />
 
         <div className="body-key">
+          <b>{t('body.key_sets')}</b>
           {STATUSES.map((s) => (
             <span key={s}><i style={{ background: STATUS_COLORS[s] }} />{t(`body.status.${s}`)}</span>
           ))}
         </div>
+        <div className="body-key">
+          <b>{t('body.key_rings')}</b>
+          {[30, 70, 100].map((p) => (
+            <span key={p}><Ring pct={p} color={ringColor(p)} />{t(p < 50 ? 'body.rec_key_low' : p < 85 ? 'body.rec_key_mid' : 'body.rec_key_high')}</span>
+          ))}
+          <p className="body-key-hint">{t('body.rec_hint')}</p>
+        </div>
 
-        <button type="button" className="body-generate" disabled={under.length === 0 || (workouts === null && !sample)}
-          onClick={() => { setSeed(Date.now() % 100000); setPlanOpen(true); }}>
-          <strong>{under.length ? t('body.generate') : t('body.all_good')}</strong>
-          {under.length > 0 && <span>{t('body.generate_sub').replace('{n}', String(under.length))}</span>}
-        </button>
+        {(() => {
+          // Every under-target group still recovering: say so, no empty plan.
+          const allResting = under.length > 0 && plan.exercises.length === 0 && plan.recovering.length > 0;
+          const nextReady = allResting && recovery
+            ? plan.recovering.reduce((a, g) => (recovery[g].hoursLeft < recovery[a].hoursLeft ? g : a))
+            : null;
+          return (
+            <button type="button" className="body-generate" disabled={under.length === 0 || allResting || (workouts === null && !sample)}
+              onClick={() => { setSeed(Date.now() % 100000); setPlanOpen(true); }}>
+              <strong>{allResting ? t('body.all_resting') : under.length ? t('body.generate') : t('body.all_good')}</strong>
+              {allResting && nextReady && recovery ? (
+                <span>{t('body.next_ready').replace('{name}', groupName(nextReady)).replace('{h}', String(readyIn(recovery[nextReady])))}</span>
+              ) : under.length > 0 && (
+                <span>
+                  {t('body.generate_sub').replace('{n}', String(under.length))}
+                  {plan.recovering.length > 0 && ` · ${t('body.n_resting').replace('{n}', String(plan.recovering.length))}`}
+                </span>
+              )}
+            </button>
+          );
+        })()}
 
         <ul className="body-grid">
           {MUSCLE_GROUPS.map((g) => {
@@ -241,6 +340,11 @@ export default function BodyPage() {
                   <span className="body-cube-name">{g.name[language]}</span>
                   <span className="body-cube-n">{n}<small>{t('body.sets_short')}</small></span>
                   <span className="body-cube-status">{t(`body.status.${st}`)}</span>
+                  {recovery && (
+                    <span className="body-cube-rec">
+                      <Ring pct={recovery[g.id].pct} color={ringColor(recovery[g.id].pct)} />{recLine(recovery[g.id])}
+                    </span>
+                  )}
                   <span className="body-row-bar">
                     <span className="body-band" style={{ insetInlineStart: `${(TARGET_MIN / BAR_MAX) * 100}%`, width: `${((TARGET_MAX - TARGET_MIN + 1) / BAR_MAX) * 100}%` }} />
                     <span className="body-fill" style={{ width: `${Math.min(n, BAR_MAX) / BAR_MAX * 100}%`, background: STATUS_COLORS[st] }} />
@@ -270,6 +374,19 @@ export default function BodyPage() {
               <span className="body-tick" style={{ insetInlineStart: `${(TARGET_MIN / BAR_MAX) * 100}%` }}>{TARGET_MIN}</span>
               <span className="body-tick" style={{ insetInlineStart: `${((TARGET_MAX + 1) / BAR_MAX) * 100}%` }}>{TARGET_MAX}</span>
             </div>
+
+            {recovery && openGroup && (
+              <>
+                <h3>{t('body.rec_title')}<span style={{ color: ringColor(recovery[openGroup].pct) }}>{recovery[openGroup].pct}%</span></h3>
+                <div className="body-rec-bar">
+                  <span style={{ width: `${recovery[openGroup].pct}%`, background: ringColor(recovery[openGroup].pct) }} />
+                </div>
+                <p className="body-muted">
+                  {recLine(recovery[openGroup])}
+                  {recovery[openGroup].pct < READY_AT && <> · {t('body.rec_skip')}</>}
+                </p>
+              </>
+            )}
 
             <h3>{t('body.sub_muscles')}</h3>
             {openDef.subs.length > 0 ? (
@@ -353,6 +470,12 @@ export default function BodyPage() {
                 </ul>
               </div>
             ))}
+            {plan.recovering.length > 0 && (
+              <p className="body-muted body-plan-recovering">
+                {t('body.plan_recovering').replace('{names}', plan.recovering.map((g) =>
+                  t('body.resting_item').replace('{name}', groupName(g)).replace('{h}', String(recovery ? readyIn(recovery[g]) : 0))).join(', '))}
+              </p>
+            )}
             {plan.leftOver.length > 0 && (
               <p className="body-muted">{t('body.plan_leftover').replace('{names}', plan.leftOver.map(groupName).join(', '))}</p>
             )}

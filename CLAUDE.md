@@ -188,6 +188,15 @@ Identity = Gmail address. Two roles:
   localStorage so the first paint draws the right figure. The diagram is
   fetched and decoded once per page load (`preloadBodyMap()`, kicked off when
   the page module loads). The sample week is client-only.
+- **Muscle recovery** (`src/lib/workout-recovery.ts`, import-free, tested):
+  each session's sets on a group need hours by group size (small 24–48 h,
+  chest/back and legs 48–72 h; light ≤ 2 sets, hard ≥ 6), counted from when
+  the workout STARTED (`startedAt` = the Workout doc's `createdAt`), never
+  its end. A group = its least-recovered session in the last few days
+  (fetched separately from the shown week). Shown as rings on the map's
+  chips, a 4th overview tile, a line per cube and in the sheet; the
+  generator (`planCatchUpWorkout`, `recovery` option) leaves out groups
+  under `READY_AT` (85 %).
 - **Freestyle workouts**: "Start Empty Workout" creates a workout named
   `FREESTYLE_WORKOUT_NAME` with `templateId: null` — that null IS the
   freestyle marker (template-started workouts always carry a templateId).

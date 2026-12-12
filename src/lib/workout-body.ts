@@ -300,7 +300,13 @@ export interface PlannedGroup {
   after: number;
 }
 
+// A group must be at least this % recovered (src/lib/workout-recovery.ts)
+// for the catch-up generator to plan it.
+export const READY_AT = 85;
+
 export interface CatchUpPlan {
+  // Under target but under READY_AT % recovered: left out of this session.
+  recovering: MuscleGroupId[];
   exercises: PlannedExercise[];
   groups: PlannedGroup[];
   // Under-target groups that didn't fit in this session's set budget.
@@ -344,18 +350,23 @@ function chunks(sets: number): number[] {
 // is missing (at least 2, at most MAX_SETS_PER_GROUP) while the session's
 // budget lasts. Inside a group the least-trained sub-muscles are picked
 // first, so a week of only lateral raises brings front and rear delts.
+// opts.recovery (group → % recovered, missing = fresh) leaves out groups
+// under READY_AT, whatever their gap; they're returned in `recovering`.
 export function planCatchUpWorkout(
   week: Record<MuscleGroupId, GroupWeek>,
   candidates: GeneratorCandidate[],
-  opts: { budget?: number; seed?: number } = {},
+  opts: { budget?: number; seed?: number; recovery?: Partial<Record<MuscleGroupId, number>> } = {},
 ): CatchUpPlan {
   const budget = opts.budget ?? 18;
   const rand = mulberry32(opts.seed ?? 1);
+  const resting = (g: MuscleGroupId) => (opts.recovery?.[g] ?? 100) < READY_AT;
 
-  const under = MUSCLE_GROUPS
+  const allUnder = MUSCLE_GROUPS
     .map((g, order) => ({ id: g.id, gap: TARGET_MIN - week[g.id].sets, order }))
     .filter((g) => g.gap > 0 && candidates.some((c) => c.group === g.id))
     .sort((a, b) => b.gap - a.gap || a.order - b.order);
+  const recovering = allUnder.filter((g) => resting(g.id)).map((g) => g.id);
+  const under = allUnder.filter((g) => !resting(g.id));
 
   const exercises: PlannedExercise[] = [];
   const groups: PlannedGroup[] = [];
@@ -391,7 +402,7 @@ export function planCatchUpWorkout(
     groups.push({ group: g.id, before: week[g.id].sets, after: week[g.id].sets + planned });
   }
 
-  return { exercises, groups, leftOver };
+  return { exercises, groups, leftOver, recovering };
 }
 
 // ---------------------------------------------------------------------------

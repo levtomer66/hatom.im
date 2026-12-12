@@ -99,3 +99,39 @@ test('demoWeek lands on the given week', () => {
   assert.equal(w[0].date, '2026-12-06');
   assert.ok(w.every((x) => x.date >= '2026-12-06' && x.date <= '2026-12-12'));
 });
+
+test('the generator leaves out groups under 85 % recovered, whatever their gap', () => {
+  const week = summarizeWeek([], lookup);   // every group 11 sets short
+  const plan = planCatchUpWorkout(week, candidates, {
+    budget: 24, seed: 3, recovery: { chest: 40, quads: 84, back: 85 },
+  });
+  const planned = new Set(plan.exercises.map((e) => e.group));
+  assert.ok(!planned.has('chest') && !planned.has('quads'));
+  assert.ok(planned.has('back'), '85 % is ready');
+  assert.deepEqual([...plan.recovering].sort(), ['chest', 'quads']);
+});
+
+test('eligible groups keep their order by set gap', () => {
+  const week = summarizeWeek([
+    { id: 'a', date: '2026-12-07', exercises: [{ exerciseId: 'bench-press', sets: Array.from({ length: 2 }, () => ({ reps: 8 })) }] },
+  ], lookup);
+  // chest has the smallest gap (9); with shoulders resting the first
+  // planned group is the next with a full gap of 11.
+  const plan = planCatchUpWorkout(week, candidates, { budget: 24, seed: 1, recovery: { shoulders: 10 } });
+  assert.equal(plan.groups[0].group, 'back');
+  assert.ok(!plan.groups.some((g) => g.group === 'shoulders'));
+  assert.ok(plan.groups.findIndex((g) => g.group === 'chest') === -1 || plan.groups.findIndex((g) => g.group === 'chest') > 0);
+});
+
+test('every under-target group recovering: an empty plan that says so', () => {
+  const week = summarizeWeek([], lookup);
+  const all = Object.fromEntries(MUSCLE_GROUPS.map((g) => [g.id, 20]));
+  const plan = planCatchUpWorkout(week, candidates, { recovery: all });
+  assert.equal(plan.exercises.length, 0);
+  assert.equal(plan.recovering.length, MUSCLE_GROUPS.length);
+});
+
+test('without recovery data every group counts as fresh', () => {
+  const week = summarizeWeek([], lookup);
+  assert.deepEqual(planCatchUpWorkout(week, candidates, { budget: 24, seed: 3 }).recovering, []);
+});

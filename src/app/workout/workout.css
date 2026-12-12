@@ -2819,7 +2819,8 @@ body[data-rest-active] .feed-top {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
 }
 .body-icon-btn:disabled { opacity: 0.35; cursor: default; }
-.body-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.body-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 520px) { .body-overview { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .body-stat { background: var(--workout-bg-card); border: 1px solid var(--workout-border); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .body-stat strong { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .body-stat strong small { font-size: 14px; font-weight: 600; color: var(--workout-text-secondary); }
@@ -2850,6 +2851,20 @@ body[data-rest-active] .feed-top {
   cursor: pointer; font-variant-numeric: tabular-nums;
 }
 .body-chip.is-selected { background: #fff; color: #000; }
+/* Recovery ring chips: the SVG is the whole chip. */
+.body-chip.body-chip-ring { width: 34px; height: 34px; min-width: 0; padding: 0; border: 0; background: none; border-radius: 50%; }
+.body-chip.body-chip-ring.is-selected { background: none; box-shadow: 0 0 0 2px #fff; }
+.body-ring-chip { display: block; width: 100%; height: 100%; }
+.body-ring { width: 18px; height: 18px; flex: none; }
+.body-stat-rec strong { display: flex; align-items: center; gap: 6px; }
+.body-cube-rec { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--workout-text-secondary); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.body-cube-rec .body-ring { width: 14px; height: 14px; }
+.body-rec-bar { height: 10px; background: #262626; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+.body-rec-bar span { display: block; height: 100%; border-radius: 999px; }
+.body-key b { font-weight: 600; color: var(--workout-text); }
+.body-key .body-ring { width: 12px; height: 12px; }
+.body-key-hint { flex-basis: 100%; margin: 0; color: var(--workout-text-muted); }
+.body-plan-recovering { margin-top: 12px; }
 .body-map-controls { display: flex; justify-content: center; gap: 8px; padding: 10px 8px 4px; border-top: 1px solid var(--workout-border); background: var(--workout-bg-secondary); }
 .body-map-hint { margin: 0; padding: 0 8px 10px; font-size: 12px; color: var(--workout-text-muted); text-align: center; background: var(--workout-bg-secondary); }
 .body-seg { border: 1px solid var(--workout-border); background: var(--workout-bg-card); color: var(--workout-text); border-radius: 999px; padding: 8px 16px; min-height: 40px; cursor: pointer; font-size: 14px; }
