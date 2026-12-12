@@ -24,9 +24,9 @@ import {
   BODY_PLAN_KEY, muscleTargetFor, summarizeWeek, statusFor, planCatchUpWorkout, demoWeek,
   type BodyWorkout, type BodyStatus, type MuscleGroupId, type GeneratorCandidate, type GroupWeek,
 } from '@/lib/workout-body';
-import type { BodySex } from '@/components/workout/BodyMap3D';
+import type { BodySex } from '@/components/workout/BodyMap';
 
-const BodyMap3D = dynamic(() => import('@/components/workout/BodyMap3D'), {
+const BodyMap = dynamic(() => import('@/components/workout/BodyMap'), {
   ssr: false,
   loading: () => <div className="body-map"><div className="body-map-stage" /></div>,
 });
@@ -210,7 +210,7 @@ export default function BodyPage() {
           </div>
         )}
 
-        <BodyMap3D
+        <BodyMap
           sex={sex}
           colors={colors}
           counts={counts}
@@ -218,6 +218,7 @@ export default function BodyPage() {
           selected={openGroup}
           onSelect={setOpenGroup}
           frontLabel={t('body.front')}
+          sideLabel={t('body.side')}
           backLabel={t('body.back')}
           hint={t('body.drag_hint')}
         />

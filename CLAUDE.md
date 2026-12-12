@@ -173,8 +173,10 @@ Identity = Gmail address. Two roles:
   emails to display names (Tom, Tomer, Amit); any other allowlisted email is
   a valid user whose name falls back via `getUserDisplayName()`. The old
   fixed IDs `tom`/`tomer`/`amit` no longer exist.
-- **My Body** (`/workout/body`): a three.js body map (`BodyMap3D.tsx`, loaded
-  only on that page) coloured by logged sets per muscle group this week
+- **My Body** (`/workout/body`): the owner's anatomy diagram as the body map
+  (`BodyMap.tsx`; `public/workout/body/body-map.webp` + `body-map-labels.png`,
+  a label map cut from the diagram's colours, grey/16 = group index; female
+  and male, front/side/back), repainted per group and coloured by logged sets per muscle group this week
   (Sun–Sat), target 11–20. Every exercise counts toward ONE of the 11 groups:
   the table in `src/lib/workout-body.ts` (import-free, tested) maps every
   built-in id; customs fall back to their first muscle category. A new
